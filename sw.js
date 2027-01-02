@@ -1,5 +1,5 @@
 // 인터넷이 없어도 화면이 열리게 화면 파일만 담아 둠 (할 일 · 메모는 여기 담지 않음). 파일을 고치면 V 를 올릴 것
-const V = 'ws-phone-2', F = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'privacy.html', 'manifest.webmanifest', 'icon-192.png'];
+const V = 'ws-phone-3', F = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'privacy.html', 'manifest.webmanifest', 'icon-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(F)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

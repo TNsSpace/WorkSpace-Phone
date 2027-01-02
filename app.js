@@ -1,4 +1,4 @@
-/* Work Space 폰 화면. PC 앱(PhoneSync)과 짝.
+/* Work Space 폰 화면 (2027-01). PC 의 Shell/PhoneSync.cs 와 짝.
    - 구글 드라이브에서 'snap'(PC가 잠가 올린 지금 모습)을 읽고, 폰에서 적은 것은 'out'(이 폰만 쓰는 파일)에 잠가 올림
    - 적은 것(ops)은 먼저 이 폰에 저장 → PC가 받았다고 적은 번호(ack)를 볼 때까지 지우지 않음. 화면 = snap 위에 ops 를 겹친 것
    - 한 번 적은 op 는 고치지 않고 늘 새 op 를 더함 (PC가 이미 받았을 수 있어서)
@@ -56,7 +56,7 @@ const st = { v:'todo', note:null, nf:'all', busy:false, err:'', bad:false };
 let snap = db.get('snap', null), ops = db.get('ops', []);
 const dev = db.get('dev') || (() => { const d = uid('d').toLowerCase().slice(0, 16); db.set('dev', d); return d; })();
 const phoneName = () => /iPhone/.test(navigator.userAgent) ? '아이폰' : /iPad/.test(navigator.userAgent) ? '아이패드' : /Android/.test(navigator.userAgent) ? '안드로이드 폰' : '폰';
-function addOps(...l) { let n = db.get('seq', 0); const next = ops.concat(l.map(o => ({...o, seq:++n, at:Date.now()}))); try { db.set('seq', n); db.set('ops', next); } catch { toast('이 폰에 저장할 자리가 없어요'); return false; } ops = next; syncSoon(); return true; }
+function addOps(...l) { ops = db.get('ops', []); let n = db.get('seq', 0); const next = ops.concat(l.map(o => ({...o, seq:++n, at:Date.now()}))); try { db.set('seq', n); db.set('ops', next); } catch { toast('이 폰에 저장할 자리가 없어요'); return false; } ops = next; syncSoon(); return true; }
 /** snap 위에 아직 PC가 안 받은 것을 겹친 지금 모습 */
 function view() {
   const s = snap || {items:[], notes:[], cats:[]}, items = new Map(s.items.map(x => [x.id, {...x}])), notes = new Map(s.notes.map(n => [n.id, {...n, recs:n.recs.map(r => ({...r}))}]));
@@ -120,11 +120,11 @@ async function sync(manual) {
     if (!f) { st.err = 'PC에서 올린 것이 없어요. PC에서 ‘폰과 맞추기’를 켰는지, 같은 구글 계정인지 확인해 주세요'; return; }
     let s; const raw = await (await api(`/drive/v3/files/${f.id}?alt=media`)).arrayBuffer();
     try { s = await unlock(raw, 'snap'); } catch { st.bad = true; st.err = ''; return; }
-    st.bad = false; st.err = ''; const ack = s.ack?.[dev] || 0, left = ops.filter(o => o.seq > ack);
+    ops = db.get('ops', []); st.bad = false; st.err = ''; const ack = s.ack?.[dev] || 0, left = ops.filter(o => o.seq > ack);
     db.set('snap', s); snap = s; if (left.length !== ops.length) { ops = left; db.set('ops', ops); }
-    const mark = ops.length ? ops.at(-1).seq : 0; if (mark !== db.get('sent', 0)) { await put(await lock({v:1, name:phoneName(), ops}, 'out:' + dev)); db.set('sent', mark); }
+    const mark = ops.length ? ops.at(-1).seq : 0; if (mark !== db.get('sent', 0) || manual && ops.length) { await put(await lock({v:1, name:phoneName(), ops}, 'out:' + dev)); db.set('sent', mark); }
     db.set('at', Date.now()); if (manual) toast(ops.length ? '올렸어요. PC가 켜져 있으면 몇 분 안에 들어가요' : 'PC와 맞췄어요');
-  } catch (e) { if (e instanceof NeedLogin) { if (manual) login(); } else { st.err = e instanceof TypeError ? '인터넷에 연결되지 않았어요' : e.message; } }
+  } catch (e) { if (e instanceof NeedLogin) { if (manual) login(); } else { st.err = e.name === 'QuotaExceededError' ? '이 폰에 저장할 자리가 없어요' : e instanceof TypeError ? '인터넷에 연결되지 않았어요' : e.message; } }
   finally { st.busy = false; draw1(); if (again) { again = false; syncSoon(); } }
 }
 
@@ -231,7 +231,7 @@ function setupHTML() {
   const has = !!db.get('key') && !st.bad;
   return `<div class="hd"><span class="logo"><img src="icon-192.png" alt=""></span><h1>PC와 연결하기</h1></div><div class="pad">
   <ul><li>PC의 할 일 · 일정과 고른 노트를 폰에서 보고, 폰에서 적은 것을 PC로 보내요</li><li>내용은 암호로 잠가서 <b>내 구글 드라이브</b>에만 둬요. 만든 사람은 볼 수 없어요</li><li>이 폰에도 내용이 남아요. 폰 화면 잠금을 꼭 켜 두세요</li></ul>
-  ${has ? '<p class="lab">연결 번호를 넣었어요 ✓</p>' : `<div><label class="lab" for="c-c">연결 번호 (PC 설정 › 앱 관리 › 폰 · 드라이브)</label><input class="f code" id="c-c" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="0000-0000-0000-0000"></div>`}
+  ${has ? '<p class="lab">연결 번호를 넣었어요 ✓</p>' : `<div><label class="lab" for="c-c">연결 번호 (PC 설정 › 내 자료 › 폰 연결)</label><input class="f code" id="c-c" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="0000-0000-0000-0000"></div>`}
   <label class="ag"><input type="checkbox" id="c-ag"${db.get('agree')?' checked':''}>개인정보 안내를 읽었고, 업무 내용을 내 구글 드라이브에 둬도 되는 것을 확인했어요</label>
   ${st.err ? `<p class="err">${esc(st.err)}</p>` : ''}<button class="btn pri wide" data-a="start">구글로 로그인</button><a class="lnk" href="privacy.html">개인정보 안내 보기</a>${snap ? '<button class="lnk" data-a="go:todo">나중에 하기</button>' : ''}</div>`;
 }
@@ -285,6 +285,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sheet.hid
   draw(); if (st.v !== 'setup') sync();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   navigator.storage?.persist?.();
+  addEventListener('storage', e => { if (e.key === 'ws.ops' || e.key === 'ws.snap') { ops = db.get('ops', []); snap = db.get('snap', null); draw1(); } });   // 같은 화면을 두 개 열어 둔 때: 다른 쪽에서 적은 것을 덮지 않게
   addEventListener('online', () => sync()); addEventListener('offline', () => draw1());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); else memoRead(); });
   setInterval(() => { if (!document.hidden && sheet.hidden) sync(); }, 60000);
